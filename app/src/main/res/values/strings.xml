@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">流量哨兵</string>
+    <string name="channel_name">实时网络监控</string>
+    <string name="channel_desc">保持防火墙规则、后台联网管控与悬浮窗运行</string>
+</resources>
