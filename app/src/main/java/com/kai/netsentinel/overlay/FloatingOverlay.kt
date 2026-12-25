@@ -125,7 +125,12 @@ class FloatingOverlay(
         val rules = runtime.ruleStore.rules.value
         val now = snap.timestamp.takeIf { it > 0L } ?: System.currentTimeMillis()
 
-        tvSpeed?.text = "↓${formatRateShort(snap.totalRxRate)}/s  ↑${formatRateShort(snap.totalTxRate)}/s"
+        tvSpeed?.text = "↓${formatRateShort(snap.deviceRxRate)}/s  ↑${formatRateShort(snap.deviceTxRate)}/s"
+        footer?.text = if (snap.hasHotspotRate) {
+            "热点共享 ↓${formatRateShort(snap.hotspotRxRate)}/s ↑${formatRateShort(snap.hotspotTxRate)}/s"
+        } else {
+            "点右侧电源快速开关联网 · 拖动标题栏移动"
+        }
 
         val items = apps.values.mapNotNull { info ->
             val stat = snap.byUid[info.uid] ?: return@mapNotNull null

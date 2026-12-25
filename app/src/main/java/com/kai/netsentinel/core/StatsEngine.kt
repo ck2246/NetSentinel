@@ -31,6 +31,16 @@ class StatsEngine(
     private var prevTime = 0L
     private var processNames: Map<Int, String> = emptyMap()
 
+    private val prevIfRx = HashMap<String, Long>()
+    private val prevIfTx = HashMap<String, Long>()
+    private var prevIfTime = 0L
+    private var ifaceRates: Map<String, IfaceRate> = emptyMap()
+
+    @Volatile
+    private var knownNetworkIfaces: Set<String> = emptySet()
+
+    private data class IfaceRate(val rxRate: Double, val txRate: Double)
+
     fun start(provider: () -> Set<Int>) {
         uidProvider = provider
         if (job?.isActive == true) return
@@ -67,6 +77,10 @@ class StatsEngine(
             prevRx.clear()
             prevTx.clear()
             prevTime = 0L
+            prevIfRx.clear()
+            prevIfTx.clear()
+            prevIfTime = 0L
+            ifaceRates = emptyMap()
             try {
                 val process = startHelper()
                 helper = process
@@ -74,6 +88,7 @@ class StatsEngine(
                     while (currentCoroutineIsActive()) {
                         val line = reader.readLine() ?: break
                         when {
+                            line.startsWith("NGI|") -> handleInterfaceLine(line)
                             line.startsWith("NGD|") -> handleStatsLine(line)
                             line.startsWith("NGX|") -> handleNamesLine(line)
                             line.startsWith("NGE|") -> Log.w(TAG, "daemon error: $line")
@@ -90,6 +105,10 @@ class StatsEngine(
                 prevRx.clear()
                 prevTx.clear()
                 prevTime = 0L
+                prevIfRx.clear()
+                prevIfTx.clear()
+                prevIfTime = 0L
+                ifaceRates = emptyMap()
             }
             if (!currentCoroutineIsActive()) break
             runDirectFallback(ticks = 3, intervalMs = 1000L)
@@ -159,6 +178,7 @@ class StatsEngine(
             )
         }
         prevTime = ts
+        val (hotspotDown, hotspotUp) = computeHotspotRates()
         _snapshot.value = StatsSnapshot(
             timestamp = ts,
             byUid = map,
@@ -166,6 +186,8 @@ class StatsEngine(
             source = "KSU Root 桥接",
             totalRxRate = totalRx,
             totalTxRate = totalTx,
+            hotspotRxRate = hotspotDown,
+            hotspotTxRate = hotspotUp,
         )
     }
 
@@ -183,6 +205,66 @@ class StatsEngine(
         processNames = map
         _snapshot.value = _snapshot.value.copy(processNames = map)
     }
+
+    fun updateNetworkInterfaces(ifaces: Collection<String>) {
+        knownNetworkIfaces = ifaces.toSet()
+    }
+
+    /**
+     * NGI|ts|iface,rxBytes,txBytes|...
+     */
+    private fun handleInterfaceLine(line: String) {
+        val parts = line.split('|')
+        if (parts.size < 2) return
+        val ts = parts[1].toLongOrNull() ?: return
+        val dtMs = if (prevIfTime > 0L) (ts - prevIfTime).coerceIn(100L, 5000L) else 0L
+        val dt = dtMs / 1000.0
+        val rates = HashMap<String, IfaceRate>(parts.size)
+        for (i in 2 until parts.size) {
+            val f = parts[i].split(',')
+            if (f.size < 3) continue
+            val name = f[0].trim()
+            if (name.isEmpty()) continue
+            val rx = f[1].toLongOrNull() ?: continue
+            val tx = f[2].toLongOrNull() ?: continue
+            if (rx < 0L || tx < 0L) continue
+            val oldRx = prevIfRx[name]
+            val oldTx = prevIfTx[name]
+            val dRx = if (oldRx != null && rx >= oldRx) rx - oldRx else 0L
+            val dTx = if (oldTx != null && tx >= oldTx) tx - oldTx else 0L
+            val rxRate = if (dt > 0.0) dRx / dt else 0.0
+            val txRate = if (dt > 0.0) dTx / dt else 0.0
+            prevIfRx[name] = rx
+            prevIfTx[name] = tx
+            rates[name] = IfaceRate(rxRate, txRate)
+        }
+        prevIfTime = ts
+        ifaceRates = rates
+    }
+
+    /**
+     * Tethering interfaces (softap / rndis / usb / bt-pan ...) are not part of any
+     * ConnectivityManager network, so traffic over them is forwarded traffic that per-UID
+     * TrafficStats cannot see. The tether interface tx rate is what hotspot clients
+     * download, and its rx rate is what they upload.
+     */
+    private fun computeHotspotRates(): Pair<Double, Double> {
+        val known = knownNetworkIfaces
+        if (known.isEmpty() || ifaceRates.isEmpty()) return 0.0 to 0.0
+        var down = 0.0
+        var up = 0.0
+        for ((name, rate) in ifaceRates) {
+            if (name in known) continue
+            if (isVirtualInterface(name)) continue
+            down += rate.txRate
+            up += rate.rxRate
+        }
+        if (down + up < StatsSnapshot.HOTSPOT_MIN_RATE) return 0.0 to 0.0
+        return down to up
+    }
+
+    private fun isVirtualInterface(name: String): Boolean =
+        VIRTUAL_IFACE_PREFIXES.any { name.startsWith(it, ignoreCase = true) }
 
     private suspend fun runDirectFallback(ticks: Int, intervalMs: Long) {
         val uids = uidProvider()
@@ -237,5 +319,11 @@ class StatsEngine(
     companion object {
         private const val TAG = "NetSentinelStats"
         private const val StatsDaemonClass = "com.kai.netsentinel.root.StatsDaemon"
+        private val VIRTUAL_IFACE_PREFIXES = listOf(
+            "lo", "tun", "ppp", "wg", "ipsec", "utun", "dummy", "ifb", "tunl",
+            "gre", "gretap", "erspan", "sit", "ip6", "ip_vti", "ip6_vti", "ip6tnl",
+            "ip6gre", "miw_oem", "p2p", "wifi-aware", "rmnet_ipa", "r_rmnet",
+            "hwsim", "bond", "v4-", "v6-", "ap_br", "br",
+        )
     }
 }

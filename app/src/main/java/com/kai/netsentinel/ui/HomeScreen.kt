@@ -531,7 +531,7 @@ private fun SummaryCard(
                         Text("↓", fontSize = 15.sp, color = Palette.Mint, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = formatRate(stats.totalRxRate),
+                            text = formatRate(stats.deviceRxRate),
                             fontSize = 27.sp,
                             color = Palette.TextPrimary,
                             fontWeight = FontWeight.Bold,
@@ -544,12 +544,32 @@ private fun SummaryCard(
                         Text("↑", fontSize = 13.sp, color = Palette.Blue, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = formatRate(stats.totalTxRate),
+                            text = formatRate(stats.deviceTxRate),
                             fontSize = 14.sp,
                             color = Palette.BlueSoft,
                             fontWeight = FontWeight.SemiBold,
                             style = TextStyle(fontFeatureSettings = "tnum", fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
                         )
+                    }
+                    if (stats.hasHotspotRate) {
+                        Spacer(Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "热点共享",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Palette.Amber,
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = "↓${formatRate(stats.hotspotRxRate)}  ↑${formatRate(stats.hotspotTxRate)}",
+                                fontSize = 10.5.sp,
+                                color = Palette.Amber.copy(alpha = 0.92f),
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                style = TextStyle(fontFeatureSettings = "tnum", fontSize = 10.5.sp, fontWeight = FontWeight.Medium),
+                            )
+                        }
                     }
                 }
                 Sparkline(

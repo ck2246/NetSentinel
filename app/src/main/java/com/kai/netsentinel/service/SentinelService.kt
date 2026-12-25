@@ -21,6 +21,7 @@ import com.kai.netsentinel.core.SentinelRuntime
 import com.kai.netsentinel.core.StatsSnapshot
 import com.kai.netsentinel.overlay.FloatingOverlay
 import com.kai.netsentinel.ui.formatRate
+import com.kai.netsentinel.ui.formatRateShort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -151,7 +152,15 @@ class SentinelService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val activeCount = snapshot.byUid.count { it.value.socketCount > 0 || it.value.totalRate > 128.0 }
-        val text = "↓ ${formatRate(snapshot.totalRxRate)}   ↑ ${formatRate(snapshot.totalTxRate)} · $activeCount 个联网中"
+        val text = buildString {
+            append("↓ ").append(formatRate(snapshot.deviceRxRate))
+            append("   ↑ ").append(formatRate(snapshot.deviceTxRate))
+            append(" · ").append(activeCount).append(" 个联网中")
+            if (snapshot.hasHotspotRate) {
+                append(" · 热点 ↓").append(formatRateShort(snapshot.hotspotRxRate))
+                    .append("/s ↑").append(formatRateShort(snapshot.hotspotTxRate)).append("/s")
+            }
+        }
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_shield)
             .setContentTitle("流量哨兵正在守护网络")

@@ -176,7 +176,7 @@ class SentinelRuntime(private val app: Application) {
     private suspend fun statsCollector() {
         statsEngine.snapshot.collectLatest { snap ->
             if (snap.timestamp > 0L) {
-                val next = (_speedHistory.value + snap.totalRate.toFloat()).takeLast(HISTORY_SIZE)
+                val next = (_speedHistory.value + snap.deviceRate.toFloat()).takeLast(HISTORY_SIZE)
                 _speedHistory.value = next
             }
         }
@@ -444,6 +444,7 @@ class SentinelRuntime(private val app: Application) {
             ethernet = ethernet,
             interfaces = ifaces.toList(),
         )
+        statsEngine.updateNetworkInterfaces(ifaces)
     }
 
     private fun isVpnInterface(name: String): Boolean {

@@ -88,8 +88,22 @@ data class StatsSnapshot(
     val source: String = "初始化中",
     val totalRxRate: Double = 0.0,
     val totalTxRate: Double = 0.0,
+    /** 热点/网络共享下行（热点客户端下载方向，即手机转发给客户端的流量） */
+    val hotspotRxRate: Double = 0.0,
+    /** 热点/网络共享上行（热点客户端上传方向） */
+    val hotspotTxRate: Double = 0.0,
 ) {
     val totalRate: Double get() = totalRxRate + totalTxRate
+    val hotspotRate: Double get() = hotspotRxRate + hotspotTxRate
+    val hasHotspotRate: Boolean get() = hotspotRate >= HOTSPOT_MIN_RATE
+    /** 含热点共享的设备级总速率 */
+    val deviceRxRate: Double get() = totalRxRate + hotspotRxRate
+    val deviceTxRate: Double get() = totalTxRate + hotspotTxRate
+    val deviceRate: Double get() = deviceRxRate + deviceTxRate
+
+    companion object {
+        const val HOTSPOT_MIN_RATE = 1024.0
+    }
 }
 
 data class RootState(

@@ -69,6 +69,17 @@ public final class StatsDaemon {
                 uids.addAll(sockets.keySet());
                 uids.addAll(procNames.keySet());
 
+                // Interface counters are emitted before the UID line so the app can
+                // attribute tethering (hotspot) traffic in the same tick.
+                StringBuilder ifaces = new StringBuilder("NGI|").append(now);
+                for (Map.Entry<String, long[]> entry : readInterfaceStats().entrySet()) {
+                    ifaces.append('|').append(entry.getKey())
+                            .append(',').append(entry.getValue()[0])
+                            .append(',').append(entry.getValue()[1]);
+                }
+                System.out.println(ifaces);
+                System.out.flush();
+
                 StringBuilder line = new StringBuilder("NGD|").append(now);
                 for (int uid : uids) {
                     long rx = TrafficStats.getUidRxBytes(uid);
@@ -184,6 +195,36 @@ public final class StatsDaemon {
         readSocketFile("/proc/net/udp", result, false, true);
         readSocketFile("/proc/net/udp6", result, false, true);
         return result;
+    }
+
+    private static Map<String, long[]> readInterfaceStats() {
+        Map<String, long[]> result = new TreeMap<>();
+        File[] entries = new File("/sys/class/net").listFiles();
+        if (entries == null) return result;
+        for (File entry : entries) {
+            String name = entry.getName();
+            if (name == null || name.equals("lo")) continue;
+            // Bridge masters duplicate slave counters, skip them to avoid double counting.
+            if (new File(entry, "bridge").exists()) continue;
+            long rx = readLongFile(new File(entry, "statistics/rx_bytes"));
+            long tx = readLongFile(new File(entry, "statistics/tx_bytes"));
+            if (rx < 0 || tx < 0) continue;
+            result.put(name, new long[]{rx, tx});
+        }
+        return result;
+    }
+
+    private static long readLongFile(File file) {
+        if (!file.canRead()) return -1L;
+        try (FileInputStream in = new FileInputStream(file)) {
+            byte[] buf = new byte[32];
+            int n = in.read(buf);
+            if (n <= 0) return -1L;
+            String s = new String(buf, 0, n, "US-ASCII").trim();
+            return Long.parseLong(s);
+        } catch (Throwable t) {
+            return -1L;
+        }
     }
 
     private static void readSocketFile(String path, Map<Integer, int[]> result, boolean tcp, boolean unused) {
